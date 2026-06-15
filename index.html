@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>D Pinjam</title>
+  <meta name="theme-color" content="#1565C0">
+  <meta name="description" content="Pencatatan keluar-masuk tabung LPG antar supir">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-32.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="D Pinjam">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="noselect">
+
+  <!-- Definisi gradien logo (sekali, dipakai semua instance) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="dpGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5AD7E6"/><stop offset=".5" stop-color="#2E90E6"/><stop offset="1" stop-color="#4A4FD0"/></linearGradient>
+      <linearGradient id="dpGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".30"/><stop offset=".55" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+    </defs>
+  </svg>
+  <div id="LOGO_TPL" style="display:none">
+    <svg class="dp-logo" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="D Pinjam">
+      <rect x="5" y="5" width="86" height="86" rx="25" fill="url(#dpGrad)"/>
+      <rect x="5" y="5" width="86" height="86" rx="25" fill="url(#dpGloss)"/>
+      <rect x="9.5" y="9.5" width="77" height="77" rx="21" fill="none" stroke="#FFFFFF" stroke-opacity=".32" stroke-width="2.4"/>
+      <text x="49" y="70" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-weight="700" font-size="60" fill="#0C2440">D</text>
+    </svg>
+  </div>
+
+  <!-- SPLASH -->
+  <div id="splash" class="splash"><div class="splash-inner"><span class="logohere"></span><div class="splash-name">D Pinjam</div><div class="spinner"></div></div></div>
+
+  <!-- LOGIN -->
+  <div id="loginScreen" class="login-screen hidden">
+    <div class="login-card">
+      <div class="login-logo"><span class="logohere"></span></div>
+      <h1 class="login-title">D Pinjam</h1>
+      <p class="login-sub">Pencatatan Tabung LPG</p>
+      <form id="loginForm" autocomplete="off">
+        <label class="field"><span>Username</span><input id="loginUser" type="text" autocapitalize="none" placeholder="username" required></label>
+        <label class="field"><span>Password</span><input id="loginPass" type="password" placeholder="password" required></label>
+        <div id="loginError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginBtn">Masuk</button>
+      </form>
+      <p class="muted small" id="loginHint" style="margin-top:14px"></p>
+    </div>
+    <div class="login-foot">© <span id="yr"></span> D Pinjam</div>
+  </div>
+
+  <!-- APP -->
+  <div id="app" class="app hidden">
+    <div id="demoBanner" class="demo-banner hidden">⚠ MODE DEMO — data contoh tersimpan di HP ini saja. Isi API_URL di config.js untuk pakai data asli.</div>
+    <header class="topbar">
+      <div class="topbar-left"><span class="topbar-logo"><span class="logohere"></span></span><span class="topbar-title">D Pinjam</span></div>
+      <div class="topbar-right"><div class="user-chip"><div class="user-name" id="userName">—</div><div class="user-role" id="userRole">—</div></div>
+        <button class="icon-btn" id="logoutBtn" title="Keluar">⏻</button></div>
+    </header>
+
+    <main class="content" id="content">
+      <!-- DASHBOARD -->
+      <section class="page" id="page-dashboard">
+        <h2 class="page-title">Ringkasan Hari Ini <span class="muted" id="dashDate"></span></h2>
+        <div class="stat-grid">
+          <div class="stat-card sc-blue"><div class="stat-val" id="stPinjam">0</div><div class="stat-lbl">Pinjam Hari Ini</div></div>
+          <div class="stat-card sc-green"><div class="stat-val" id="stTurun">0</div><div class="stat-lbl">Turun Hari Ini</div></div>
+          <div class="stat-card sc-indigo"><div class="stat-val" id="stTrx">0</div><div class="stat-lbl">Transaksi Hari Ini</div></div>
+          <div class="stat-card sc-amber"><div class="stat-val" id="stSupir">0</div><div class="stat-lbl">Supir Aktif</div></div>
+        </div>
+        <div class="section-head"><h2 class="page-title">Aktivitas Terbaru</h2><button class="btn btn-ghost btn-sm" id="refreshDash">⟳ Segarkan</button></div>
+        <div id="recentList" class="card-list"></div>
+      </section>
+
+      <!-- INPUT -->
+      <section class="page hidden" id="page-input">
+        <h2 class="page-title">Input Transaksi</h2>
+        <form id="trxForm" class="form-card" autocomplete="off">
+          <div class="seg"><button type="button" class="seg-btn active" data-kat="Pinjam Tabung" id="segPinjam">📥 Pinjam Tabung</button>
+            <button type="button" class="seg-btn" data-kat="Turun Tabung" id="segTurun">📤 Turun Tabung</button></div>
+          <input type="hidden" id="trxKategori" value="Pinjam Tabung">
+          <label class="field"><span>Nama Pangkalan <b class="req">*</b></span><input list="pangkalanOptions" id="trxPangkalan" placeholder="Ketik / pilih pangkalan" required><datalist id="pangkalanOptions"></datalist></label>
+          <label class="field"><span>Jumlah Tabung <b class="req">*</b></span><input id="trxJumlah" type="number" inputmode="numeric" min="1" step="1" placeholder="contoh: 140" required></label>
+          <label class="field"><span>Tanggal <b class="req">*</b></span><input id="trxTanggal" type="date" required></label>
+          <label class="field"><span>Catatan</span><textarea id="trxCatatan" rows="2" placeholder="opsional"></textarea></label>
+          <label class="field"><span>Foto Bukti (opsional)</span><input id="trxFoto" type="file" accept="image/*" capture="environment"><div id="fotoPreviewWrap" class="foto-preview hidden"><img id="fotoPreview" alt="preview"></div></label>
+          <div class="info-row"><span>Supir & Nopol</span><b id="trxSupirInfo">—</b></div>
+          <div id="trxError" class="form-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="trxSubmit">💾 Simpan Transaksi</button>
+        </form>
+      </section>
+
+      <!-- MONITORING -->
+      <section class="page hidden" id="page-pinjaman">
+        <h2 class="page-title">Monitoring Pinjaman</h2>
+        <div class="stat-grid stat-grid-3">
+          <div class="stat-card sc-red"><div class="stat-val" id="mTotal">0</div><div class="stat-lbl">Total Tabung Dipinjam</div></div>
+          <div class="stat-card sc-amber"><div class="stat-val" id="mBelum">0</div><div class="stat-lbl">Pangkalan Belum Lunas</div></div>
+          <div class="stat-card sc-blue"><div class="stat-val" id="mPangkalan">0</div><div class="stat-lbl">Total Pangkalan</div></div>
+        </div>
+        <div class="toolbar"><input id="monSearch" class="search-input" placeholder="🔍 Cari pangkalan..."><button class="btn btn-ghost btn-sm" id="monDownload">⬇ Unduh</button></div>
+        <div class="legend"><span class="badge badge-red">● Masih ada pinjaman</span><span class="badge badge-green">● Lunas</span></div>
+        <div class="table-wrap"><table class="data-table" id="monTable"><thead><tr><th>Pangkalan</th><th class="num">Pinjam</th><th class="num">Turun</th><th class="num">Selisih</th><th>Status</th></tr></thead><tbody id="monBody"></tbody></table></div>
+      </section>
+
+      <!-- CARI -->
+      <section class="page hidden" id="page-cari">
+        <h2 class="page-title">Cari & Filter Transaksi</h2>
+        <div class="filter-card">
+          <label class="field"><span>Cari Pangkalan</span><input id="fQ" placeholder="nama pangkalan"></label>
+          <div class="grid-2"><label class="field"><span>Dari Tanggal</span><input id="fDari" type="date"></label><label class="field"><span>Sampai Tanggal</span><input id="fSampai" type="date"></label></div>
+          <div class="grid-2"><label class="field"><span>Supir</span><select id="fSupir"><option value="">Semua</option></select></label><label class="field"><span>Kategori</span><select id="fKat"><option value="">Semua</option><option>Pinjam Tabung</option><option>Turun Tabung</option></select></label></div>
+          <div class="grid-2"><button class="btn btn-primary" id="fApply">🔍 Cari</button><button class="btn btn-ghost" id="fReset">Reset</button></div>
+          <button class="btn btn-ghost btn-block btn-sm" id="cariDownload">⬇ Unduh Hasil</button>
+        </div>
+        <div class="result-meta" id="cariMeta"></div>
+        <div id="cariList" class="card-list"></div>
+      </section>
+
+      <!-- ADMIN -->
+      <section class="page hidden" id="page-admin">
+        <h2 class="page-title">Panel Admin</h2>
+        <div class="accordion"><button class="acc-head" data-acc="accSupir">👤 Kelola Akun Supir <span class="chev">▾</span></button>
+          <div class="acc-body" id="accSupir">
+            <form id="supirForm" class="form-card">
+              <div class="grid-2"><label class="field"><span>Nama <b class="req">*</b></span><input id="suNama" required></label><label class="field"><span>Nopol</span><input id="suNopol" placeholder="B 1234 XX"></label></div>
+              <div class="grid-2"><label class="field"><span>Username <b class="req">*</b></span><input id="suUser" autocapitalize="none" required></label><label class="field"><span>Password <b class="req">*</b></span><input id="suPass" required></label></div>
+              <label class="field"><span>Role</span><select id="suRole"><option value="supir">Supir</option><option value="admin">Admin</option></select></label>
+              <button class="btn btn-primary btn-block" type="submit">➕ Tambah Akun</button>
+            </form>
+            <div id="userList" class="card-list"></div>
+          </div></div>
+        <div class="accordion"><button class="acc-head" data-acc="accPangkalan">🏪 Data Pangkalan <span class="chev">▾</span></button>
+          <div class="acc-body hidden" id="accPangkalan">
+            <form id="pangForm" class="form-card"><label class="field"><span>Tambah 1 Pangkalan</span><div class="inline"><input id="pangNama" placeholder="Nama pangkalan"><button class="btn btn-primary" type="submit">➕</button></div></label></form>
+            <div class="form-card"><label class="field"><span>Import Banyak (1 nama per baris)</span><textarea id="pangBulk" rows="5" placeholder="Jaya Bersama&#10;Surya M&#10;..."></textarea></label><button class="btn btn-primary btn-block" id="pangImport" type="button">⬆ Import Daftar Pangkalan</button></div>
+            <div class="result-meta" id="pangMeta"></div><div id="pangList" class="chip-list"></div>
+          </div></div>
+        <div class="accordion"><button class="acc-head" data-acc="accTrx">🗂️ Kelola Transaksi <span class="chev">▾</span></button>
+          <div class="acc-body hidden" id="accTrx"><p class="muted small">100 transaksi terbaru.</p><button class="btn btn-ghost btn-sm" id="loadTrxAdmin">⟳ Muat Transaksi</button><div id="adminTrxList" class="card-list"></div></div></div>
+        <div class="accordion"><button class="acc-head" data-acc="accAkun">🔑 Ganti Password <span class="chev">▾</span></button>
+          <div class="acc-body hidden" id="accAkun"><form id="pwForm" class="form-card"><label class="field"><span>Password Lama</span><input id="pwOld" type="password" required></label><label class="field"><span>Password Baru</span><input id="pwNew" type="password" required></label><button class="btn btn-primary btn-block" type="submit">Simpan Password</button></form></div></div>
+      </section>
+    </main>
+
+    <nav class="bottomnav" id="bottomnav">
+      <button class="nav-btn active" data-page="dashboard"><span class="nav-ic">🏠</span><span>Beranda</span></button>
+      <button class="nav-btn" data-page="input"><span class="nav-ic">➕</span><span>Input</span></button>
+      <button class="nav-btn nav-main" data-page="pinjaman"><span class="nav-ic">📊</span><span>Pinjaman</span></button>
+      <button class="nav-btn" data-page="cari"><span class="nav-ic">🔍</span><span>Cari</span></button>
+      <button class="nav-btn nav-admin hidden" data-page="admin"><span class="nav-ic">⚙️</span><span>Admin</span></button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <div id="imgModal" class="img-modal hidden"><img id="imgModalImg" alt="bukti"><button class="img-close" id="imgClose">✕</button></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

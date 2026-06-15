@@ -1,0 +1,17 @@
+{
+  "name": "D Pinjam",
+  "short_name": "D Pinjam",
+  "description": "Pencatatan keluar-masuk tabung LPG antar supir",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0D47A1",
+  "theme_color": "#1565C0",
+  "lang": "id",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
