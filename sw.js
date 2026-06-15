@@ -1,7 +1,7 @@
 /* D Pinjam — Service Worker
    Strategi: app shell (file statis) di-cache → buka instan & bisa dipasang.
    Panggilan API (POST ke Google Apps Script) TIDAK pernah di-cache. */
-const CACHE = 'dpinjam-v1';
+const CACHE = 'dpinjam-v2';
 const SHELL = [
   './',
   './index.html',
@@ -9,10 +9,10 @@ const SHELL = [
   './app.js',
   './config.js',
   './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-180.png',
-  './icons/icon-maskable-512.png'
+  './icon-192.png',
+  './icon-512.png',
+  './icon-180.png',
+  './icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (e) => {
