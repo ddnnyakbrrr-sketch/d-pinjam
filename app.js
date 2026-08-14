@@ -90,7 +90,9 @@ function applyUser(u){
   $('userName').textContent = u.nama;
   $('userRole').textContent = u.role;
   $('trxSupirInfo').textContent = u.nama + (u.nopol && u.nopol!=='-' ? ' • '+u.nopol : '');
-  document.querySelector('.nav-admin').classList.toggle('hidden', u.role!=='admin');
+  // menu khusus admin (Cari & panel Admin) — supir/kernet hanya Beranda, Input, Pinjaman
+  var isAdmin = u.role==='admin';
+  document.querySelectorAll('.nav-admin').forEach(function(el){ el.classList.toggle('hidden', !isAdmin); });
 }
 function onBootstrap(r){
   applyUser(r.user); cacheSet('user', r.user);
@@ -147,7 +149,7 @@ function doLogout(confirmFirst){
   if (confirmFirst && !confirm('Keluar dari aplikasi?')) return;
   TOKEN=''; USER=null;
   localStorage.removeItem('dpinjam_token'); cacheClear();
-  document.querySelector('.nav-admin').classList.add('hidden');
+  document.querySelectorAll('.nav-admin').forEach(function(el){ el.classList.add('hidden'); });
   document.querySelectorAll('.page').forEach(function(p){p.classList.add('hidden');});
   $('page-dashboard').classList.remove('hidden');
   document.querySelectorAll('.nav-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-page')==='dashboard'); });

@@ -1,7 +1,7 @@
 /* D Pinjam — Service Worker
    Strategi: app shell (file statis) di-cache → buka instan & bisa dipasang.
    Panggilan API (POST ke Google Apps Script) TIDAK pernah di-cache. */
-const CACHE = 'dpinjam-v4';
+const CACHE = 'dpinjam-v5';
 const SHELL = [
   './',
   './index.html',
