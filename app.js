@@ -5,7 +5,7 @@ var USE_MOCK = !API_URL || /PASTE|exec_disini/i.test(API_URL);
 
 var TOKEN = localStorage.getItem('dpinjam_token') || '';
 var USER  = null;
-var STATE = { pangkalan: [], lastTrx: [], lastMon: [] };
+var STATE = { pangkalan: [], lastTrx: [], lastMon: [], supir: [], lastFilter: null };
 
 /* ---------- API layer: fetch ke Google Apps Script (atau mock) ---------- */
 async function api(action, payload){
@@ -35,7 +35,7 @@ async function api(action, payload){
 /* ---------- cache lokal (biar buka & pindah halaman instan) ---------- */
 function cacheSet(k,v){ try{ localStorage.setItem('dpc_'+k, JSON.stringify(v)); }catch(e){} }
 function cacheGet(k){ try{ return JSON.parse(localStorage.getItem('dpc_'+k)); }catch(e){ return null; } }
-function cacheClear(){ ['user','dashboard','pangkalan','monitoring'].forEach(function(k){ localStorage.removeItem('dpc_'+k); }); }
+function cacheClear(){ ['user','dashboard','pangkalan','monitoring','supir'].forEach(function(k){ localStorage.removeItem('dpc_'+k); }); }
 
 /* ---------- util ---------- */
 function $(id){ return document.getElementById(id); }
@@ -67,11 +67,12 @@ async function boot(){
     if (cu){
       applyUser(cu);
       STATE.pangkalan = cacheGet('pangkalan') || [];
+      STATE.supir = cacheGet('supir') || [];
       fillPangkalanDatalist();
       var cd = cacheGet('dashboard'); if (cd) renderDashboard(cd);
-      showApp(); go('dashboard');
+      showApp(); showPage('dashboard');   // tampilkan cache instan — TANPA nembak server
     }
-    // 2) segarkan dari server di latar belakang
+    // 2) segarkan dari server (satu panggilan; bootstrap sudah membawa data dashboard)
     var r = await api('bootstrap');
     if (r && r.ok){ onBootstrap(r); }
     else if (r && r.error==='SESSION_EXPIRED'){ doLogout(false); }
@@ -94,10 +95,12 @@ function applyUser(u){
 function onBootstrap(r){
   applyUser(r.user); cacheSet('user', r.user);
   STATE.pangkalan = r.pangkalan || []; cacheSet('pangkalan', STATE.pangkalan); fillPangkalanDatalist();
+  if (r.supir){ STATE.supir = r.supir; cacheSet('supir', r.supir); if($('fSupir').dataset.loaded){ fillSupirOptions(r.supir); } }
   if (r.dashboard){ renderDashboard(r.dashboard); cacheSet('dashboard', r.dashboard); }
   if ($('trxTanggal') && !$('trxTanggal').value) $('trxTanggal').value = todayISO();
+  var wasHidden = $('app').classList.contains('hidden');
   showApp();
-  if ($('app').classList.contains('hidden')===false && !document.querySelector('.page:not(.hidden)')) go('dashboard');
+  if (wasHidden) showPage('dashboard');   // baru masuk dari splash/login → tampilkan dashboard (data sudah dirender di atas)
 }
 
 /* ====================== EVENTS ====================== */
@@ -105,7 +108,7 @@ function bindEvents(){
   $('loginForm').addEventListener('submit', onLogin);
   $('logoutBtn').addEventListener('click', function(){ doLogout(true); });
   document.querySelectorAll('.nav-btn').forEach(function(b){ b.addEventListener('click', function(){ go(b.getAttribute('data-page')); }); });
-  $('refreshDash').addEventListener('click', loadDashboard);
+  $('refreshDash').addEventListener('click', function(){ loadDashboard(true); });
   document.querySelectorAll('.seg-btn').forEach(function(b){ b.addEventListener('click', function(){ document.querySelectorAll('.seg-btn').forEach(function(x){x.classList.remove('active');}); b.classList.add('active'); $('trxKategori').value=b.getAttribute('data-kat'); }); });
   $('trxFoto').addEventListener('change', function(){ var f=this.files[0]; if(!f){ $('fotoPreviewWrap').classList.add('hidden'); return; } var rd=new FileReader(); rd.onload=function(){ $('fotoPreview').src=rd.result; $('fotoPreviewWrap').classList.remove('hidden'); }; rd.readAsDataURL(f); });
   $('trxForm').addEventListener('submit', submitTransaksi);
@@ -113,7 +116,7 @@ function bindEvents(){
   $('monDownload').addEventListener('click', downloadMonitoringCSV);
   $('fApply').addEventListener('click', function(e){ e.preventDefault(); doSearch(); });
   $('fReset').addEventListener('click', function(e){ e.preventDefault(); ['fQ','fDari','fSampai','fSupir','fKat'].forEach(function(id){ $(id).value=''; }); $('cariList').innerHTML=''; $('cariMeta').textContent=''; });
-  $('cariDownload').addEventListener('click', function(){ downloadTrxCSV(STATE.lastTrx,'transaksi'); });
+  $('cariDownload').addEventListener('click', downloadCariCSV);
   document.querySelectorAll('.acc-head').forEach(function(h){ h.addEventListener('click', function(){ var body=$(h.getAttribute('data-acc')); h.classList.toggle('open'); body.classList.toggle('hidden'); }); });
   $('supirForm').addEventListener('submit', addSupir);
   $('pangForm').addEventListener('submit', addPangkalan);
@@ -133,8 +136,7 @@ async function onLogin(e){
     TOKEN = r.token; localStorage.setItem('dpinjam_token', TOKEN);
     if (r.user){ applyUser(r.user); cacheSet('user', r.user); }
     var b = await api('bootstrap');
-    if (b && b.ok) onBootstrap(b);
-    go('dashboard');
+    if (b && b.ok) onBootstrap(b);   // onBootstrap sudah menampilkan dashboard (tanpa panggilan tambahan)
   } else {
     var el=$('loginError'); el.textContent=(r&&r.error)||'Gagal masuk.'; el.classList.remove('hidden');
   }
@@ -154,11 +156,16 @@ function doLogout(confirmFirst){
 }
 
 /* ====================== NAVIGASI ====================== */
-function go(page){
+/* pindah tampilan halaman SAJA (tanpa memicu request) — dipakai saat boot & login */
+function showPage(page){
   document.querySelectorAll('.page').forEach(function(p){p.classList.add('hidden');});
   var el=$('page-'+page); if(el) el.classList.remove('hidden');
   document.querySelectorAll('.nav-btn').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-page')===page); });
   window.scrollTo(0,0);
+}
+/* dipanggil saat user menekan tab → pindah halaman + muat datanya */
+function go(page){
+  showPage(page);
   if(page==='dashboard') loadDashboard();
   if(page==='pinjaman')  loadMonitoring();
   if(page==='cari')      ensureSupirOptions();
@@ -166,8 +173,14 @@ function go(page){
 }
 
 /* ====================== DASHBOARD ====================== */
-async function loadDashboard(){
+/* hindari nembak server berulang saat gonta-ganti tab: skip kalau baru <10 dtk dimuat.
+   Panggil dengan force=true (mis. tombol "Segarkan") untuk memaksa ambil data terbaru. */
+var _lastLoad = {};
+function fresh(key){ var now=Date.now(); if(_lastLoad[key] && now-_lastLoad[key] < 10000) return true; _lastLoad[key]=now; return false; }
+
+async function loadDashboard(force){
   var cd=cacheGet('dashboard'); if(cd) renderDashboard(cd);   // instan dari cache
+  if(!force && fresh('dashboard')) return;                    // baru dimuat → jangan panggil server lagi
   var r=await api('dashboard'); if(handle(r)){ renderDashboard(r.dashboard); cacheSet('dashboard', r.dashboard); }
 }
 function renderDashboard(d){
@@ -184,7 +197,10 @@ function trxCard(t,opt){ opt=opt||{}; var pinjam=t.kategori==='Pinjam Tabung';
   return '<div class="trx-card '+(pinjam?'k-pinjam':'k-turun')+'"><div class="trx-top"><div class="trx-pangkalan">'+esc(t.nama_pangkalan)+'</div><div class="trx-amount">'+fmtNum(t.jumlah_tabung)+' tabung</div></div>'+
     '<div class="trx-meta"><span>📅 '+fmtTgl(t.tanggal)+'</span><span>👤 '+esc(t.nama_supir)+(t.nopol&&t.nopol!=='-'?' • '+esc(t.nopol):'')+'</span></div>'+
     (t.catatan?'<div class="trx-note">📝 '+esc(t.catatan)+'</div>':'')+'<div class="trx-foot"><span class="tag '+(pinjam?'tag-pinjam':'tag-turun')+'">'+esc(t.kategori)+'</span><span style="display:flex;gap:12px;align-items:center">'+foto+del+'</span></div></div>'; }
-function bindFotoLinks(scope){ (scope||document).querySelectorAll('[data-foto]').forEach(function(el){ el.onclick=function(){ $('imgModalImg').src=el.getAttribute('data-foto'); $('imgModal').classList.remove('hidden'); }; }); }
+/* endpoint lama "uc?export=view" sudah tak reliabel (sering gambar rusak / halaman "can't scan").
+   Ubah URL Drive apa pun ke endpoint thumbnail yang stabil untuk <img>. */
+function driveImg(u){ u=String(u||''); if(!u) return u; if(/drive\.google\.com/.test(u)){ var m=u.match(/[-\w]{25,}/); if(m) return 'https://drive.google.com/thumbnail?id='+m[0]+'&sz=w1200'; } return u; }
+function bindFotoLinks(scope){ (scope||document).querySelectorAll('[data-foto]').forEach(function(el){ el.onclick=function(){ $('imgModalImg').src=driveImg(el.getAttribute('data-foto')); $('imgModal').classList.remove('hidden'); }; }); }
 
 /* ====================== INPUT ====================== */
 function fillPangkalanDatalist(){ $('pangkalanOptions').innerHTML=STATE.pangkalan.map(function(n){return '<option value="'+esc(n)+'">';}).join(''); }
@@ -208,6 +224,8 @@ async function submitTransaksi(e){
       $('trxTanggal').value=todayISO(); $('fotoPreviewWrap').classList.add('hidden');
       if(r.dashboard){ renderDashboard(r.dashboard); cacheSet('dashboard', r.dashboard); }
       localStorage.removeItem('dpc_monitoring');
+      _lastLoad.dashboard = Date.now();   // dashboard sudah fresh dari respons simpan (tak perlu nembak ulang)
+      delete _lastLoad.monitoring;        // data pinjaman berubah → paksa muat ulang saat dibuka
       go('dashboard');
     } else { showErr(err,(r&&r.error)||'Gagal menyimpan.'); }
   }catch(ex){ btn.disabled=false; btn.textContent='💾 Simpan Transaksi'; showErr(err,'Gagal menyimpan / upload foto.'); }
@@ -216,8 +234,9 @@ function showErr(el,msg){ el.textContent=msg; el.classList.remove('hidden'); var
 function uploadFoto(file){ return new Promise(function(resolve,reject){ var rd=new FileReader(); rd.onload=async function(){ var b64=rd.result.split(',')[1]; var r=await api('uploadFoto',{data:b64,mimeType:file.type,name:file.name}); resolve(r&&r.ok?r.url:''); }; rd.onerror=reject; rd.readAsDataURL(file); }); }
 
 /* ====================== MONITORING ====================== */
-async function loadMonitoring(){
+async function loadMonitoring(force){
   var cm=cacheGet('monitoring'); if(cm){ STATE.lastMon=cm.data||[]; paintMonHead(cm.ringkasan); renderMonitoring(STATE.lastMon); }
+  if(!force && fresh('monitoring')) return;                   // baru dimuat → pakai cache dulu
   var r=await api('monitoring',{q:''});
   if(handle(r)){ STATE.lastMon=r.data||[]; paintMonHead(r.ringkasan); renderMonitoring(STATE.lastMon); cacheSet('monitoring',{data:r.data,ringkasan:r.ringkasan}); }
 }
@@ -227,17 +246,41 @@ function renderMonitoring(rows){ if(!rows.length){ $('monBody').innerHTML='<tr><
   $('monBody').innerHTML=rows.map(function(a){ var lunas=a.selisih<=0; return '<tr class="'+(lunas?'row-green':'row-red')+'"><td class="pangkalan-name">'+esc(a.nama_pangkalan)+'</td><td class="num">'+fmtNum(a.pinjam)+'</td><td class="num">'+fmtNum(a.turun)+'</td><td class="num '+(lunas?'selisih-green':'selisih-red')+'">'+fmtNum(a.selisih)+'</td><td><span class="status-pill '+(lunas?'status-green':'status-red')+'">'+(lunas?'LUNAS':'PINJAM')+'</span></td></tr>'; }).join(''); }
 
 /* ====================== CARI ====================== */
-async function ensureSupirOptions(){ if($('fSupir').dataset.loaded) return;
-  var r=await api('transaksi',{}); if(!r.ok) return;
-  var names={}; (r.data||[]).forEach(function(t){ if(t.nama_supir) names[t.nama_supir]=t.username||t.nama_supir; });
-  var opts='<option value="">Semua</option>'; Object.keys(names).sort().forEach(function(n){ opts+='<option value="'+esc(names[n])+'">'+esc(n)+'</option>'; });
-  $('fSupir').innerHTML=opts; $('fSupir').dataset.loaded='1';
+function fillSupirOptions(list){
+  var opts='<option value="">Semua</option>';
+  (list||[]).slice().sort(function(a,b){ return String(a.nama).localeCompare(String(b.nama)); })
+    .forEach(function(u){ opts+='<option value="'+esc(u.username||u.nama)+'">'+esc(u.nama)+'</option>'; });
+  $('fSupir').innerHTML=opts;
 }
+async function ensureSupirOptions(){
+  if($('fSupir').dataset.loaded) return;
+  var list = (STATE.supir && STATE.supir.length) ? STATE.supir : null;
+  if(!list){
+    var r=await api('listSupir');
+    if(r && r.ok){ list=r.data||[]; }
+    else {
+      // fallback (backend versi lama belum di-redeploy): derive dari transaksi, dibatasi 500 baris
+      var r2=await api('transaksi',{limit:500});
+      if(r2 && r2.ok){ var names={}; (r2.data||[]).forEach(function(t){ if(t.nama_supir) names[t.nama_supir]=t.username||t.nama_supir; });
+        list=Object.keys(names).map(function(n){ return {nama:n, username:names[n]}; }); }
+    }
+    if(list){ STATE.supir=list; cacheSet('supir', list); }
+  }
+  if(!list) return;
+  fillSupirOptions(list);
+  $('fSupir').dataset.loaded='1';
+}
+var CARI_LIMIT = 300;   // tampilkan maksimal 300 kartu biar ringan; unduh CSV tetap ambil semua
 async function doSearch(){
   var filter={ q:$('fQ').value.trim(), tanggal_dari:$('fDari').value, tanggal_sampai:$('fSampai').value, supir:$('fSupir').value, kategori:$('fKat').value };
+  STATE.lastFilter=filter;                 // disimpan tanpa limit → dipakai saat unduh (ambil semua)
   $('cariMeta').textContent='Mencari...';
-  var r=await api('transaksi', filter); if(!handle(r)) return;
-  STATE.lastTrx=r.data||[]; $('cariMeta').textContent='Ditemukan '+fmtNum(r.total)+' transaksi';
+  var r=await api('transaksi', Object.assign({limit:CARI_LIMIT}, filter)); if(!handle(r)) return;
+  STATE.lastTrx=r.data||[];
+  var shown=STATE.lastTrx.length, total=r.total||shown;
+  $('cariMeta').textContent = total>shown
+    ? 'Menampilkan '+fmtNum(shown)+' dari '+fmtNum(total)+' transaksi — persempit filter, atau "Unduh Hasil" untuk semua'
+    : 'Ditemukan '+fmtNum(total)+' transaksi';
   $('cariList').innerHTML=STATE.lastTrx.length?STATE.lastTrx.map(function(t){return trxCard(t);}).join(''):'<div class="empty">Tidak ada transaksi yang cocok.</div>';
   bindFotoLinks($('cariList'));
 }
@@ -263,7 +306,7 @@ function renderPangkalanChips(){ $('pangList').innerHTML=STATE.pangkalan.map(fun
 }
 async function loadAdminTrx(){ var r=await api('transaksi',{limit:100}); if(!r.ok) return;
   $('adminTrxList').innerHTML=(r.data||[]).map(function(t){return trxCard(t,{admin:true});}).join('')||'<div class="empty">Belum ada transaksi.</div>'; bindFotoLinks($('adminTrxList'));
-  $('adminTrxList').querySelectorAll('[data-del]').forEach(function(b){ b.onclick=async function(){ if(!confirm('Hapus transaksi ini?'))return; var r=await api('deleteTransaksi',{id:b.getAttribute('data-del')}); if(r.ok){toast('Transaksi dihapus');localStorage.removeItem('dpc_monitoring');loadAdminTrx();}else toast(r.error,true); }; });
+  $('adminTrxList').querySelectorAll('[data-del]').forEach(function(b){ b.onclick=async function(){ if(!confirm('Hapus transaksi ini?'))return; var r=await api('deleteTransaksi',{id:b.getAttribute('data-del')}); if(r.ok){toast('Transaksi dihapus');localStorage.removeItem('dpc_monitoring');delete _lastLoad.monitoring;delete _lastLoad.dashboard;loadAdminTrx();}else toast(r.error,true); }; });
 }
 async function changePassword(e){ e.preventDefault(); var r=await api('changePassword',{oldPass:$('pwOld').value,newPass:$('pwNew').value}); if(r.ok){ toast('Password diperbarui'); $('pwForm').reset(); } else toast(r.error,true); }
 
@@ -272,6 +315,14 @@ function downloadCSV(filename,rows){ var csv=rows.map(function(r){ return r.map(
   var blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'}); var url=URL.createObjectURL(blob); var a=document.createElement('a'); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(function(){URL.revokeObjectURL(url);},1500); toast('⬇ File diunduh'); }
 function downloadMonitoringCSV(){ var rows=[['Pangkalan','Pinjam','Turun','Selisih','Status']]; filterMon($('monSearch').value).forEach(function(a){ rows.push([a.nama_pangkalan,a.pinjam,a.turun,a.selisih,a.selisih<=0?'LUNAS':'PINJAM']); }); downloadCSV('monitoring-pinjaman-'+todayISO()+'.csv',rows); }
 function downloadTrxCSV(data,name){ if(!data||!data.length){ toast('Tidak ada data',true); return; } var rows=[['Tanggal','Supir','Nopol','Pangkalan','Kategori','Jumlah','Catatan','Dibuat']]; data.forEach(function(t){ rows.push([t.tanggal,t.nama_supir,t.nopol,t.nama_pangkalan,t.kategori,t.jumlah_tabung,t.catatan,t.created_at]); }); downloadCSV(name+'-'+todayISO()+'.csv',rows); }
+/* Unduh hasil Cari: ambil SEMUA baris yang cocok (tanpa batas 300 kartu di layar). */
+async function downloadCariCSV(){
+  if(!STATE.lastFilter){ toast('Lakukan pencarian dulu',true); return; }
+  toast('Menyiapkan unduhan...');
+  var r=await api('transaksi', STATE.lastFilter);   // tanpa limit → semua yang cocok
+  if(!handle(r)) return;
+  downloadTrxCSV(r.data||[], 'transaksi');
+}
 
 /* ====================== UMUM ====================== */
 function handle(r){ if(r&&r.ok)return true; if(r&&r.error==='SESSION_EXPIRED'){ toast('Sesi berakhir, silakan login ulang',true); doLogout(false); return false; } if(r&&r.error)toast(r.error,true); return false; }
