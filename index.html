@@ -117,7 +117,8 @@
           <div class="grid-2"><label class="field"><span>Dari Tanggal</span><input id="fDari" type="date"></label><label class="field"><span>Sampai Tanggal</span><input id="fSampai" type="date"></label></div>
           <div class="grid-2"><label class="field"><span>Supir</span><select id="fSupir"><option value="">Semua</option></select></label><label class="field"><span>Kategori</span><select id="fKat"><option value="">Semua</option><option>Pinjam Tabung</option><option>Turun Tabung</option></select></label></div>
           <div class="grid-2"><button class="btn btn-primary" id="fApply">🔍 Cari</button><button class="btn btn-ghost" id="fReset">Reset</button></div>
-          <button class="btn btn-ghost btn-block btn-sm" id="cariDownload">⬇ Unduh Hasil</button>
+          <div class="field"><span>Periode cepat</span><div class="grid-2"><button class="btn btn-ghost btn-sm" id="presetHari" type="button">📅 Hari Ini</button><button class="btn btn-ghost btn-sm" id="presetBulan" type="button">🗓️ Bulan Ini</button></div></div>
+          <div class="grid-2"><button class="btn btn-ghost btn-sm" id="cariDownload" type="button">⬇ CSV</button><button class="btn btn-primary btn-sm" id="cariPDF" type="button">📄 Laporan PDF</button></div>
         </div>
         <div class="result-meta" id="cariMeta"></div>
         <div id="cariList" class="card-list"></div>
@@ -151,13 +152,14 @@
 
     <nav class="bottomnav" id="bottomnav">
       <button class="nav-btn active" data-page="dashboard"><span class="nav-ic">🏠</span><span>Beranda</span></button>
-      <button class="nav-btn" data-page="input"><span class="nav-ic">➕</span><span>Input</span></button>
+      <button class="nav-btn nav-supir" data-page="input"><span class="nav-ic">➕</span><span>Input</span></button>
       <button class="nav-btn nav-main" data-page="pinjaman"><span class="nav-ic">📊</span><span>Pinjaman</span></button>
       <button class="nav-btn nav-admin hidden" data-page="cari"><span class="nav-ic">🔍</span><span>Cari</span></button>
       <button class="nav-btn nav-admin hidden" data-page="admin"><span class="nav-ic">⚙️</span><span>Admin</span></button>
     </nav>
   </div>
 
+  <div id="printReport"></div>
   <div id="toast" class="toast hidden"></div>
   <div id="imgModal" class="img-modal hidden"><img id="imgModalImg" alt="bukti"><button class="img-close" id="imgClose">✕</button></div>
 

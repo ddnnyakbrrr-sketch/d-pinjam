@@ -93,6 +93,8 @@ function applyUser(u){
   // menu khusus admin (Cari & panel Admin) — supir/kernet hanya Beranda, Input, Pinjaman
   var isAdmin = u.role==='admin';
   document.querySelectorAll('.nav-admin').forEach(function(el){ el.classList.toggle('hidden', !isAdmin); });
+  // admin view-only: menu Input hanya untuk supir/kernet
+  document.querySelectorAll('.nav-supir').forEach(function(el){ el.classList.toggle('hidden', isAdmin); });
 }
 function onBootstrap(r){
   applyUser(r.user); cacheSet('user', r.user);
@@ -119,6 +121,9 @@ function bindEvents(){
   $('fApply').addEventListener('click', function(e){ e.preventDefault(); doSearch(); });
   $('fReset').addEventListener('click', function(e){ e.preventDefault(); ['fQ','fDari','fSampai','fSupir','fKat'].forEach(function(id){ $(id).value=''; }); $('cariList').innerHTML=''; $('cariMeta').textContent=''; });
   $('cariDownload').addEventListener('click', downloadCariCSV);
+  $('presetHari').addEventListener('click', function(){ $('fQ').value=''; $('fDari').value=todayISO(); $('fSampai').value=todayISO(); doSearch(); });
+  $('presetBulan').addEventListener('click', function(){ $('fQ').value=''; $('fDari').value=firstOfMonth(); $('fSampai').value=lastOfMonth(); doSearch(); });
+  $('cariPDF').addEventListener('click', generatePDF);
   document.querySelectorAll('.acc-head').forEach(function(h){ h.addEventListener('click', function(){ var body=$(h.getAttribute('data-acc')); h.classList.toggle('open'); body.classList.toggle('hidden'); }); });
   $('supirForm').addEventListener('submit', addSupir);
   $('pangForm').addEventListener('submit', addPangkalan);
@@ -324,6 +329,62 @@ async function downloadCariCSV(){
   var r=await api('transaksi', STATE.lastFilter);   // tanpa limit → semua yang cocok
   if(!handle(r)) return;
   downloadTrxCSV(r.data||[], 'transaksi');
+}
+
+/* ====================== LAPORAN PDF ====================== */
+function isoLocal(d){ var o=d.getTimezoneOffset(); return new Date(d.getTime()-o*60000).toISOString().slice(0,10); }
+function firstOfMonth(){ var d=new Date(); return isoLocal(new Date(d.getFullYear(), d.getMonth(), 1)); }
+function lastOfMonth(){ var d=new Date(); return isoLocal(new Date(d.getFullYear(), d.getMonth()+1, 0)); }
+function periodeLabel(d1,d2){ if(d1&&d2) return d1===d2 ? fmtTgl(d1) : (fmtTgl(d1)+' s/d '+fmtTgl(d2)); if(d1) return 'Sejak '+fmtTgl(d1); if(d2) return 'Sampai '+fmtTgl(d2); return 'Semua Periode'; }
+
+/* Buat laporan rekap transaksi lalu buka dialog cetak (Simpan sebagai PDF). */
+async function generatePDF(){
+  var filter={ q:$('fQ').value.trim(), tanggal_dari:$('fDari').value, tanggal_sampai:$('fSampai').value, supir:$('fSupir').value, kategori:$('fKat').value };
+  $('cariMeta').textContent='Menyiapkan laporan PDF...';
+  var r=await api('transaksi', filter);   // ambil semua yang cocok (tanpa limit)
+  if(!handle(r)){ $('cariMeta').textContent=''; return; }
+  var data=r.data||[];
+  if(!data.length){ toast('Tidak ada transaksi pada filter ini',true); $('cariMeta').textContent=''; return; }
+  buildReport(data, filter);
+  $('cariMeta').textContent='Laporan '+fmtNum(data.length)+' transaksi siap dicetak/PDF';
+  setTimeout(function(){ window.print(); }, 80);
+}
+
+function buildReport(data, f){
+  var totP=0, totT=0, byP={};
+  data.forEach(function(t){
+    var isP = t.kategori==='Pinjam Tabung', isT = t.kategori==='Turun Tabung';
+    if(isP) totP+=t.jumlah_tabung; if(isT) totT+=t.jumlah_tabung;
+    if(!byP[t.nama_pangkalan]) byP[t.nama_pangkalan]={pinjam:0,turun:0};
+    if(isP) byP[t.nama_pangkalan].pinjam+=t.jumlah_tabung; if(isT) byP[t.nama_pangkalan].turun+=t.jumlah_tabung;
+  });
+  var detail=data.slice().sort(function(a,b){ return (a.tanggal||'').localeCompare(b.tanggal||'') || (a.created_at||'').localeCompare(b.created_at||''); });
+  var pangs=Object.keys(byP).sort(function(a,b){ return a.localeCompare(b); });
+  var extra=(f.kategori?' • Kategori: '+esc(f.kategori):'')+(f.supir?' • Supir: '+esc(f.supir):'')+(f.q?' • Pangkalan: '+esc(f.q):'');
+
+  var sumHtml='<div class="rpt-sum">'+
+    '<div>Total Pinjam<b>'+fmtNum(totP)+' tabung</b></div>'+
+    '<div>Total Turun<b>'+fmtNum(totT)+' tabung</b></div>'+
+    '<div>Selisih (Sisa Pinjaman)<b>'+fmtNum(totP-totT)+' tabung</b></div>'+
+    '<div>Jumlah Transaksi<b>'+fmtNum(data.length)+'</b></div>'+
+  '</div>';
+
+  var pangRows=pangs.map(function(n){ var a=byP[n], s=a.pinjam-a.turun; return '<tr><td>'+esc(n)+'</td><td class="num">'+fmtNum(a.pinjam)+'</td><td class="num">'+fmtNum(a.turun)+'</td><td class="num">'+fmtNum(s)+'</td></tr>'; }).join('');
+  var pangHtml='<h3>Rekap per Pangkalan ('+fmtNum(pangs.length)+' pangkalan)</h3><table><thead><tr><th>Pangkalan</th><th class="num">Pinjam</th><th class="num">Turun</th><th class="num">Selisih</th></tr></thead><tbody>'+pangRows+'</tbody></table>';
+
+  var detRows=detail.map(function(t,i){ return '<tr><td class="num">'+(i+1)+'</td><td>'+fmtTgl(t.tanggal)+'</td><td>'+esc(t.nama_pangkalan)+'</td><td>'+esc(t.nama_supir)+'</td><td>'+esc(t.nopol||'')+'</td><td>'+esc(t.kategori)+'</td><td class="num">'+fmtNum(t.jumlah_tabung)+'</td><td>'+esc(t.catatan||'')+'</td></tr>'; }).join('');
+  var detHtml='<h3>Detail Transaksi</h3><table><thead><tr><th class="num">No</th><th>Tanggal</th><th>Pangkalan</th><th>Supir</th><th>Nopol</th><th>Kategori</th><th class="num">Jumlah</th><th>Catatan</th></tr></thead><tbody>'+detRows+'</tbody></table>';
+
+  var now=new Date();
+  var cetak=fmtTgl(isoLocal(now))+' '+('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);
+
+  $('printReport').innerHTML='<div class="rpt">'+
+    '<div class="rpt-head"><span class="rpt-logo">'+$('LOGO_TPL').innerHTML+'</span>'+
+      '<div><div class="rpt-title">D PINJAM</div><div class="rpt-sub">Laporan Transaksi Tabung LPG</div></div></div>'+
+    '<div class="rpt-period"><b>Periode:</b> '+esc(periodeLabel(f.tanggal_dari,f.tanggal_sampai))+extra+'</div>'+
+    sumHtml + pangHtml + detHtml +
+    '<div class="rpt-foot">Dicetak: '+cetak+(USER?' • oleh '+esc(USER.nama):'')+'</div>'+
+  '</div>';
 }
 
 /* ====================== UMUM ====================== */
